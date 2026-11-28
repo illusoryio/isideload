@@ -378,18 +378,24 @@ impl RemoteV3AnisetteProvider {
                         .await
                         .context("Failed to send end provisioning request")?;
 
-                    ws.send_text(
-                        serde_json::json!({
-                            "ptm": response
-                                .get_str("ptm")
-                                .context("End provisioning response missing ptm")?,
-                            "tk": response
-                                .get_str("tk")
-                                .context("End provisioning response missing tk")?,
-                        })
-                        .to_string()
-                        .into(),
-                    )
+                    let mut finish = serde_json::json!({
+                        "ptm": response
+                            .get_str("ptm")
+                            .context("End provisioning response missing ptm")?,
+                        "tk": response
+                            .get_str("tk")
+                            .context("End provisioning response missing tk")?,
+                    });
+                    // macOS-ADI anisette servers need Apple's routing value too.
+                    if let Some(rinfo) = response.get("X-Apple-I-MD-RINFO") {
+                        let rinfo = match rinfo {
+                            plist::Value::String(s) => s.clone(),
+                            plist::Value::Integer(i) => i.to_string(),
+                            _ => String::new(),
+                        };
+                        finish["X-Apple-I-MD-RINFO"] = serde_json::Value::String(rinfo);
+                    }
+                    ws.send_text(finish.to_string().into())
                     .await
                     .context("Failed to send start provisioning data")?;
                 }
