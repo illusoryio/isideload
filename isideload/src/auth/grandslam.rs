@@ -46,6 +46,29 @@ impl GrandSlam {
         })
     }
 
+    /// [`GrandSlam::new`] with every request, the URL bag included, sent through
+    /// the HTTP proxy `http_proxy` (`http://user:pass@host:port`). HTTPS goes
+    /// through a CONNECT tunnel, so TLS still ends at Apple.
+    #[cfg(not(feature = "wasm"))]
+    pub async fn new_with_http_proxy(
+        client_info: AnisetteClientInfo,
+        http_proxy: &str,
+    ) -> Result<Self, Report> {
+        let client = ClientBuilder::new()
+            .add_root_certificate(Certificate::from_der(APPLE_ROOT)?)
+            .http1_title_case_headers()
+            .proxy(reqwest::Proxy::all(http_proxy)?)
+            .build()?;
+        let client = MwClientBuilder::new(client).build();
+        let base_headers = Self::base_headers(&client_info, false)?;
+        let url_bag = Self::fetch_url_bag(&client, base_headers).await?;
+        Ok(Self {
+            client,
+            client_info,
+            url_bag,
+        })
+    }
+
     /// Fetch the URL bag from GrandSlam and cache it
     pub async fn fetch_url_bag(
         client: &reqwest_middleware::ClientWithMiddleware,
